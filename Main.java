@@ -332,8 +332,71 @@ public class Main extends Activity {
   EditText e=new EditText(this);e.setTextColor(ink);e.setHintTextColor(gray);e.setTextSize(16);e.setHint(hint);e.setText(val);e.setSingleLine(single);if(!single)e.setMaxLines(5);return e;
  }
  void note(Plan a){
-  String key=a.key()+"n";EditText e=input("记录这次的进展或感想",a.note(),false);e.setMinLines(3);pad(e,20,10);
-  new AlertDialog.Builder(this).setTitle(md(date)+" · "+a.title).setView(e).setPositiveButton("保存",(d,i)->{p.edit().putString(key,e.getText().toString().trim()).apply();refresh();}).setNegativeButton("取消",null).setNeutralButton("编辑计划",(d,i)->edit(a)).show();
+  String key=a.key()+"n",original=a.note();
+  Dialog dialog=new Dialog(this);
+  dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+  dialog.setTitle("日程备注");
+  LinearLayout panel=box(false);
+  pad(panel,20,20);
+  LinearLayout heading=box(true);
+  LinearLayout labels=box(false);
+  labels.addView(txt(md(date)+"  周"+week.charAt(date.getDayOfWeek().getValue())+"  ·  备注",13,green,true));
+  gap(labels,4);
+  TextView title=txt(a.title,21,ink,true);
+  title.setMaxLines(2);
+  title.setEllipsize(TextUtils.TruncateAt.END);
+  labels.addView(title);
+  flex(heading,labels);
+  gap(heading,8);
+  EditText field=input("记录这次的进展或感想",original,false);
+  TextView editPlan=btn("编辑计划",green,0,v->{
+   if(!original.equals(field.getText().toString())){
+    Toast.makeText(this,"请先保存或取消备注修改",Toast.LENGTH_SHORT).show();
+    return;
+   }
+   dialog.dismiss();
+   edit(a);
+  });
+  editPlan.setTextSize(14);
+  pad(editPlan,4,6);
+  heading.addView(editPlan);
+  panel.addView(heading);
+  gap(panel,18);
+  int surface=dark?0xff151d27:0xfff3f6f5;
+  field.setBackground(bg(surface,16));
+  field.setOnFocusChangeListener((v,focused)->{
+   GradientDrawable outline=bg(surface,16);
+   outline.setStroke(dp(1),focused?green:dark?0xff78899b:0xffcadbd4);
+   v.setBackground(outline);
+  });
+  field.setMinLines(4);
+  field.setMaxLines(7);
+  field.setGravity(Gravity.TOP|Gravity.START);
+  field.setLineSpacing(dp(3),1);
+  field.setSelection(original.length());
+  pad(field,14,14);
+  panel.addView(field);
+  gap(panel,18);
+  LinearLayout actions=box(true);
+  flex(actions,btn("取消",ink,soft,v->dialog.dismiss()));
+  gap(actions,12);
+  flex(actions,btn("保存",contrast,green,v->{
+   p.edit().putString(key,field.getText().toString().trim()).apply();
+   dialog.dismiss();
+   refresh();
+  }));
+  panel.addView(actions);
+  ScrollView viewport=new ScrollView(this);
+  viewport.addView(panel);
+  dialog.setContentView(viewport);
+  Window window=dialog.getWindow();
+  window.setBackgroundDrawable(bg(white,24));
+  window.setDimAmount(dark?.48f:.32f);
+  window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+  dialog.setCanceledOnTouchOutside(false);
+  dialog.show();
+  int width=getWindow().getDecorView().getWidth();
+  window.setLayout(Math.min(dp(460),width-dp(32)),ViewGroup.LayoutParams.WRAP_CONTENT);
  }
  View append(LinearLayout l,View v){l.addView(v);return v;}
  void edit(Plan old){
