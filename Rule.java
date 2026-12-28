@@ -61,6 +61,9 @@ class Rule {
   }
  }
 
+ static boolean canSwipe(boolean manage,boolean monthly,boolean atTop,boolean onCalendar){
+  return !manage&&(monthly?onCalendar:atTop);
+ }
  static boolean swipe(boolean monthly,float dx,float dy,int distance){
   return (monthly?-dy:dy)>=distance&&Math.abs(dy)>Math.abs(dx);
  }

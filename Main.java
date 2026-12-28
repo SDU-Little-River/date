@@ -123,9 +123,11 @@ public class Main extends Activity {
   if(action==MotionEvent.ACTION_DOWN){
    dragging=false;
    originX=e.getRawX();originY=e.getRawY();
-   Rect card=new Rect();
-   tracking=!manage&&calendarCard!=null&&calendarCard.getGlobalVisibleRect(card)
-     &&card.contains((int)originX,(int)originY);
+   Rect bounds=new Rect();
+   int x=(int)originX,y=(int)originY;
+   boolean inside=scroll!=null&&scroll.getGlobalVisibleRect(bounds)&&bounds.contains(x,y);
+   boolean onCalendar=calendarCard!=null&&calendarCard.getGlobalVisibleRect(bounds)&&bounds.contains(x,y);
+   tracking=inside&&Rule.canSwipe(manage,monthly,!scroll.canScrollVertically(-1),onCalendar);
   }else if(tracking||dragging){
    float dx=e.getRawX()-originX,dy=e.getRawY()-originY;
    if(e.getPointerCount()>1||action==MotionEvent.ACTION_CANCEL)tracking=false;
@@ -183,15 +185,10 @@ public class Main extends Activity {
   title.setOnClickListener(v->pick(date,this::go));title.setGravity(16);title.setMinHeight(dp(46));flex(header,title);
   header.addView(btn("今天",green,mint,v->go(LocalDate.now())));gap(header,6);
   header.addView(btn("外观",gray,white,v->appearance()));body.addView(header);gap(body,9);
-  LinearLayout cal=box(false);pad(cal,8,8);cal.setBackground(bg(white,22));body.addView(cal);calendarCard=cal;
-  LinearLayout head=box(true);cal.addView(head);
-  TextView prev=btn("‹",ink,soft,v->go(monthly?date.minusMonths(1):date.minusWeeks(1)));
-  TextView next=btn("›",ink,soft,v->go(monthly?date.plusMonths(1):date.plusWeeks(1)));
-  prev.setContentDescription(monthly?"上一月":"上一周");next.setContentDescription(monthly?"下一月":"下一周");
-  for(TextView arrow:new TextView[]{prev,next}){arrow.setTextSize(24);pad(arrow,0,0);arrow.setMinWidth(dp(44));}
-  head.addView(prev);
+  LinearLayout cal=box(false);body.addView(cal);calendarCard=cal;
   LocalDate begin=Rule.begin(date,monthly);
-  TextView range=txt(monthly?"整月预览":md(begin)+" – "+md(begin.plusDays(6)),15,ink,true);range.setGravity(17);flex(head,range);head.addView(next);
+  TextView range=txt(monthly?"整月预览":md(begin)+" – "+md(begin.plusDays(6)),16,ink,true);
+  range.setGravity(Gravity.CENTER);pad(range,0,6);cal.addView(range);
   gap(cal,8);LinearLayout names=box(true);cal.addView(names);
   for(int i=1;i<=7;i++){TextView w=calendarLabel(week.substring(i,i+1),dark?14:13,i>5?green:gray,true);flex(names,w);}
   int rows=Rule.rows(date,monthly);
@@ -216,9 +213,17 @@ public class Main extends Activity {
    }
   }
   if(monthly){gap(cal,6);TextView legend=txt("数字为待办数     ✓ 全部完成     ! 有逾期",12,gray,false);legend.setGravity(17);cal.addView(legend);}
-  TextView handle=btn(monthly?"↑  上滑收起月历":"↓  下滑查看整月",green,0,v->toggleMonth());
-  handle.setTextSize(13);pad(handle,0,2);handle.setMinHeight(dp(34));cal.addView(handle);
-  gap(body,14);
+  gap(cal,6);
+  View rule=new View(this);rule.setBackgroundColor(dark?0xff52616e:0xffd0ddd7);cal.addView(rule,-1,dp(1));
+  LinearLayout actions=box(true);cal.addView(actions);
+  TextView prev=btn(monthly?"‹ 上月":"‹ 上周",green,0,v->go(monthly?date.minusMonths(1):date.minusWeeks(1)));
+  TextView next=btn(monthly?"下月 ›":"下周 ›",green,0,v->go(monthly?date.plusMonths(1):date.plusWeeks(1)));
+  TextView handle=btn(monthly?"↑ 上滑收起":"↓ 下拉展开",gray,0,v->toggleMonth());
+  handle.setContentDescription(monthly?"收起月历":"展开月历");
+  for(TextView action:new TextView[]{prev,handle,next}){
+   pad(action,0,4);action.setTextSize(14);action.setMinHeight(dp(46));flex(actions,action);
+  }
+  gap(body,4);
  }
  void refresh(){
   if(slide!=null&&slide.isRunning())slide.cancel();

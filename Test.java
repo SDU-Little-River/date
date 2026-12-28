@@ -34,6 +34,13 @@ class Test {
   check(Rule.swipe(false,4,40,34)&&Rule.swipe(true,4,-40,34));
   check(!Rule.swipe(true,0,70,34)&&!Rule.swipe(false,0,-70,34));
   check(!Rule.swipe(false,70,42,34)&&!Rule.swipe(true,0,-12,34));
+  check(Rule.canSwipe(false,false,true,false));
+  check(Rule.canSwipe(false,false,true,true));
+  check(!Rule.canSwipe(false,false,false,false));
+  check(!Rule.canSwipe(false,false,false,true));
+  check(!Rule.canSwipe(false,true,true,false));
+  check(Rule.canSwipe(false,true,true,true));
+  check(!Rule.canSwipe(true,false,true,true));
   long now=stamp(d);
   check(Rule.nextBell("a",d,0,0,time,zone,now-1,k->false)==now);
   check(Rule.nextBell("a",d,0,0,time,zone,now,k->false)==Long.MAX_VALUE);
