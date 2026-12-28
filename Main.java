@@ -162,6 +162,13 @@ public class Main extends Activity {
   });
   slide.start();
  }
+ TextView calendarLabel(String text,int size,int color,boolean bold){
+  TextView label=txt(text,size,color,bold);
+  label.setGravity(Gravity.CENTER);
+  label.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+  label.setMaxLines(1);
+  return label;
+ }
  void calendar(ArrayList<Plan> all){
   LinearLayout header=box(true);
   TextView title=txt(date.getYear()+"年"+date.getMonthValue()+"月 ▾",22,ink,true);
@@ -178,7 +185,7 @@ public class Main extends Activity {
   LocalDate begin=Rule.begin(date,monthly);
   TextView range=txt(monthly?"整月预览":md(begin)+" – "+md(begin.plusDays(6)),15,ink,true);range.setGravity(17);flex(head,range);head.addView(next);
   gap(cal,8);LinearLayout names=box(true);cal.addView(names);
-  for(int i=1;i<=7;i++){TextView w=txt(week.substring(i,i+1),13,i>5?green:gray,true);w.setGravity(17);flex(names,w);}
+  for(int i=1;i<=7;i++){TextView w=calendarLabel(week.substring(i,i+1),13,i>5?green:gray,true);flex(names,w);}
   int rows=Rule.rows(date,monthly);
   for(int r=0;r<rows;r++){
    gap(cal,3);LinearLayout line=box(true);cal.addView(line);
@@ -191,11 +198,12 @@ public class Main extends Activity {
      if(p.getBoolean(Rule.key(a.id,d)+"c",false))done++;
      else if(!a.time.isEmpty()&&d.atTime(LocalTime.parse(a.time)).isBefore(LocalDateTime.now()))overdue=true;
     }
-    LinearLayout cell=box(false);cell.setGravity(17);cell.setMinimumHeight(dp(48));
+    LinearLayout cell=box(false);cell.setGravity(Gravity.CENTER);cell.setMinimumHeight(dp(48));
     GradientDrawable tile=bg(sel?green:now?mint:0,14);if(now&&!sel)tile.setStroke(dp(1),green);cell.setBackground(tile);
-    cell.addView(txt(now?"今":""+d.getDayOfMonth(),16,sel?contrast:now?green:ink,sel||now));
-    TextView status=txt(total==0?" ":done==total?"✓":(overdue?"! ":"")+(total-done),11,sel?contrast:overdue?red:green,true);
-    cell.addView(status);if(other)cell.setAlpha(.42f);
+    TextView day=calendarLabel(now?"今":""+d.getDayOfMonth(),16,sel?contrast:now?green:ink,sel||now);
+    cell.addView(day,ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+    TextView status=calendarLabel(total==0?" ":done==total?"✓":(overdue?"! ":"")+(total-done),11,sel?contrast:overdue?red:green,true);
+    cell.addView(status,ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);if(other)cell.setAlpha(.42f);
     cell.setContentDescription(d+" 共"+total+"项，已完成"+done+"项");cell.setOnClickListener(v->go(d));cell.setFocusable(true);flex(line,cell);
    }
   }
