@@ -79,9 +79,9 @@ public class Bell extends Service {
     }catch(Exception ex){m.release();}
    }
    vibrator=getSystemService(Vibrator.class);
-   if(vibrator!=null)vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0,500,350,500,1200},0),audio);
+   if(vibrator!=null&&getSharedPreferences("plans",0).getInt("vibration",0)==0)vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0,500,350,500,1200},0),audio);
   }
-  handler.removeCallbacksAndMessages(null);handler.postDelayed(()->stopSelf(),60000);
+  handler.removeCallbacksAndMessages(null);handler.postDelayed(()->stopSelf(),Rule.durationMs(getSharedPreferences("plans",0).getInt("ringLength",1)));
   return START_NOT_STICKY;
  }
  void show(){

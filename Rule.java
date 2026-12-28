@@ -29,12 +29,18 @@ class Rule {
 
    Window result=new Window();result.next=next;result.missed=missed;return result;
  }
- static LocalDate begin(LocalDate d,boolean month){
+ static final String[] durations={"30 秒","1 分钟","2 分钟","5 分钟"};
+ static int durationMs(int index){return new int[]{30000,60000,120000,300000}[index];}
+ static LocalDate begin(LocalDate d,boolean month){return begin(d,month,false);}
+ static LocalDate begin(LocalDate d,boolean month,boolean sunday){
   LocalDate first=month?d.withDayOfMonth(1):d;
-  return first.minusDays(first.getDayOfWeek().getValue()-1);
+  return first.minusDays((first.getDayOfWeek().getValue()+(sunday?0:6))%7);
  }
- static int rows(LocalDate d,boolean month){
-  return month?(d.lengthOfMonth()+d.withDayOfMonth(1).getDayOfWeek().getValue()-1+6)/7:1;
+ static int rows(LocalDate d,boolean month){return rows(d,month,false);}
+ static int rows(LocalDate d,boolean month,boolean sunday){
+  if(!month)return 1;
+  int offset=(int)(d.withDayOfMonth(1).toEpochDay()-begin(d,true,sunday).toEpochDay());
+  return (d.lengthOfMonth()+offset+6)/7;
  }
 
  static java.util.List<LocalDate> upcoming(LocalDate start,int type,long days,LocalDate today){

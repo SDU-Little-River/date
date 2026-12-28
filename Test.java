@@ -16,6 +16,14 @@ class Test {
   for(int y=2000;y<2400;y++)for(int m=1;m<=12;m++){
    LocalDate first=LocalDate.of(y,m,1),begin=Rule.begin(first,true);
    int rows=Rule.rows(first,true);
+   LocalDate sun=Rule.begin(first,true,true);
+   int count=Rule.rows(first,true,true);
+   check(sun.getDayOfWeek()==DayOfWeek.SUNDAY&&!sun.isAfter(first)&&sun.plusDays(7).isAfter(first));
+   check(count>=4&&count<=6);
+   check(sun.plusWeeks(count).isAfter(first.withDayOfMonth(first.lengthOfMonth())));
+   check(!sun.plusWeeks(count-1).isAfter(first.withDayOfMonth(first.lengthOfMonth())));
+   check(Rule.begin(first,false,true).equals(sun));
+   check(Rule.rows(first,false,true)==1);
    check(begin.getDayOfWeek()==DayOfWeek.MONDAY&&!begin.isAfter(first)&&begin.plusDays(7).isAfter(first));
    check(rows>=4&&rows<=6);
    check(begin.plusDays(rows*7).isAfter(first.withDayOfMonth(first.lengthOfMonth())));
@@ -41,6 +49,7 @@ class Test {
   check(!Rule.canSwipe(false,true,true,false));
   check(Rule.canSwipe(false,true,true,true));
   check(!Rule.canSwipe(true,false,true,true));
+  for(int n=0;n<Rule.durations.length;n++)check(Rule.durationMs(n)==1000*new int[]{30,60,120,300}[n]);
   long now=stamp(d);
   check(Rule.nextBell("a",d,0,0,time,zone,now-1,k->false)==now);
   check(Rule.nextBell("a",d,0,0,time,zone,now,k->false)==Long.MAX_VALUE);

@@ -56,7 +56,7 @@ public class Main extends Activity {
    ink=0xffffffff;green=0xff81ffd2;mint=0xff144d41;white=0xff242c36;gray=0xffdce4ee;
    soft=0xff354150;contrast=0xff041912;red=0xffffb2a7;hero=0xff0b5547;lime=0xffdeff91;
   }
-  super.onCreate(b);monthly=b!=null&&b.getBoolean("month",false);
+  super.onCreate(b);monthly=b==null?p.getInt("startup",0)==1:b.getBoolean("month",false);preferences=b!=null&&b.getBoolean("preferences");
   if(b!=null){date=LocalDate.parse(b.getString("day",date.toString()));manage=b.getBoolean("manage");}
   LinearLayout root=box(false);
   if(Build.VERSION.SDK_INT>=35){
@@ -69,10 +69,10 @@ public class Main extends Activity {
   root.addView(bar);
   setContentView(root);if(b==null)openDate(getIntent());refresh();
  }
- public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("day",date.toString());b.putBoolean("manage",manage);b.putBoolean("month",monthly);}
- public void onBackPressed(){if(manage)go(date);else if(monthly)toggleMonth();else super.onBackPressed();}
+ public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("day",date.toString());b.putBoolean("manage",manage);b.putBoolean("month",monthly);b.putBoolean("preferences",preferences);}
+ public void onBackPressed(){if(preferences||manage)go(date);else if(monthly)toggleMonth();else super.onBackPressed();}
  void openDate(Intent i){
-  try{if(i.hasExtra("date")){date=LocalDate.parse(i.getStringExtra("date"));manage=false;i.removeExtra("date");}}catch(Exception ignored){}
+  try{if(i.hasExtra("date")){date=LocalDate.parse(i.getStringExtra("date"));manage=false;preferences=false;showCompleted=false;i.removeExtra("date");}}catch(Exception ignored){}
  }
  public void onNewIntent(Intent i){super.onNewIntent(i);openDate(i);refresh();}
  public void onResume(){super.onResume();roll();Reminder.sync(this);refresh();}
@@ -87,7 +87,7 @@ public class Main extends Activity {
  final Runnable tick=new Runnable(){public void run(){roll();body.postDelayed(this,30000);}};
  public void onStart(){super.onStart();body.post(tick);}
  public void onStop(){body.removeCallbacks(tick);super.onStop();}
- void go(LocalDate d){manage=false;date=d;refresh();scroll.scrollTo(0,0);}
+ void go(LocalDate d){manage=false;preferences=false;showCompleted=false;date=d;refresh();scroll.scrollTo(0,0);}
  class Plan {
   String id,title,time,bell,detail;LocalDate start;int type;long days;
   Plan(String key){id=key;title=p.getString(id+"t","");time=p.getString(id+"h","");bell=p.getString(id+"bell","");detail=p.getString(id+"n","");start=LocalDate.parse(p.getString(id+"s",date.toString()));type=p.getInt(id+"r",0);days=p.getLong(id+"d",0);}
@@ -102,11 +102,45 @@ public class Main extends Activity {
   }
  }
  Set<String> ids(){return new HashSet<>(p.getStringSet("ids",Collections.emptySet()));}
- void appearance(){
-  String[] names={"跟随系统","日间模式","夜间模式"};
-  new AlertDialog.Builder(this).setTitle("外观").setSingleChoiceItems(names,p.getInt("theme",0),(dialog,k)->{
-   dialog.dismiss();p.edit().putInt("theme",k).apply();recreate();
-  }).setNegativeButton("取消",null).show();
+ boolean preferences,showCompleted;
+ void section(String title){
+  gap(body,20);body.addView(txt(title,15,green,true));
+ }
+ void setting(String title,String value,View.OnClickListener click){
+  gap(body,7);LinearLayout row=box(true);row.setBackground(bg(white,16));pad(row,14,15);
+  flex(row,txt(title,16,ink,true));
+  TextView current=txt(value+"  ›",15,green,true);current.setGravity(Gravity.END);
+  current.setMaxWidth(dp(148));row.addView(current);row.setOnClickListener(click);row.setFocusable(true);body.addView(row);
+ }
+ void choice(String title,String key,int fallback,String... labels){
+  int index=p.getInt(key,fallback);
+  setting(title,labels[index],v->new AlertDialog.Builder(this).setTitle(title)
+   .setSingleChoiceItems(labels,index,(dialog,k)->{
+    dialog.dismiss();if(index==k)return;
+    p.edit().putInt(key,k).apply();
+    if(key.equals("theme")){recreate();return;}
+    if(key.equals("startup"))monthly=k==1;
+    if(key.equals("completed"))showCompleted=false;
+    refresh();
+   }).setNegativeButton("取消",null).show());
+ }
+ void preferencesPage(){
+  LinearLayout top=box(true);flex(top,txt("设置",26,ink,true));
+  top.addView(btn("完成",contrast,green,v->go(date)));body.addView(top);
+  section("外观与日历");
+  choice("外观","theme",0,"跟随系统","日间模式","夜间模式");
+  choice("默认视图","startup",0,"周预览","月预览");
+  choice("每周起始日","weekStart",0,"周一","周日");
+  section("日程清单");
+  choice("已完成事项","completed",0,"移到底部","默认折叠");
+  choice("日历待办数","counts",0,"显示","隐藏");
+  section("闹钟与提醒");
+  choice("最长响铃时间","ringLength",1,Rule.durations);
+  choice("响铃时振动","vibration",0,"开启","关闭");
+  boolean enabled=Bell.enabled(this)&&Reminder.enabled(this);
+  setting("通知权限",enabled?"已开启":"检查通知",v->settings(true));
+  if(Build.VERSION.SDK_INT>=31)setting("闹钟和提醒",Reminder.exact(this)?"已允许":"去开启",v->settings(false));
+  gap(body,12);body.addView(txt("响铃音量可在手机的声音设置中调节。",13,gray,false));gap(body,16);
  }
  void nav(){
   bar.removeAllViews();
@@ -127,7 +161,7 @@ public class Main extends Activity {
    int x=(int)originX,y=(int)originY;
    boolean inside=scroll!=null&&scroll.getGlobalVisibleRect(bounds)&&bounds.contains(x,y);
    boolean onCalendar=calendarCard!=null&&calendarCard.getGlobalVisibleRect(bounds)&&bounds.contains(x,y);
-   tracking=inside&&Rule.canSwipe(manage,monthly,!scroll.canScrollVertically(-1),onCalendar);
+   tracking=inside&&!preferences&&Rule.canSwipe(manage,monthly,!scroll.canScrollVertically(-1),onCalendar);
   }else if(tracking||dragging){
    float dx=e.getRawX()-originX,dy=e.getRawY()-originY;
    if(e.getPointerCount()>1||action==MotionEvent.ACTION_CANCEL)tracking=false;
@@ -184,14 +218,15 @@ public class Main extends Activity {
   TextView title=txt(date.getYear()+"年"+date.getMonthValue()+"月 ▾",22,ink,true);
   title.setOnClickListener(v->pick(date,this::go));title.setGravity(16);title.setMinHeight(dp(46));flex(header,title);
   header.addView(btn("今天",green,mint,v->go(LocalDate.now())));gap(header,6);
-  header.addView(btn("外观",gray,white,v->appearance()));body.addView(header);gap(body,9);
+  header.addView(btn("设置",gray,white,v->{preferences=true;refresh();scroll.scrollTo(0,0);}));body.addView(header);gap(body,9);
   LinearLayout cal=box(false);body.addView(cal);calendarCard=cal;
-  LocalDate begin=Rule.begin(date,monthly);
+  boolean sunday=p.getInt("weekStart",0)==1,counts=p.getInt("counts",0)==0;
+  LocalDate begin=Rule.begin(date,monthly,sunday);
   TextView range=txt(monthly?"整月预览":md(begin)+" – "+md(begin.plusDays(6)),16,ink,true);
   range.setGravity(Gravity.CENTER);pad(range,0,6);cal.addView(range);
   gap(cal,8);LinearLayout names=box(true);cal.addView(names);
-  for(int i=1;i<=7;i++){TextView w=calendarLabel(week.substring(i,i+1),dark?14:13,i>5?green:gray,true);flex(names,w);}
-  int rows=Rule.rows(date,monthly);
+  for(int col=0;col<7;col++){int i=begin.plusDays(col).getDayOfWeek().getValue();TextView w=calendarLabel(week.substring(i,i+1),dark?14:13,i>5?green:gray,true);flex(names,w);}
+  int rows=Rule.rows(date,monthly,sunday);
   for(int r=0;r<rows;r++){
    gap(cal,3);LinearLayout line=box(true);cal.addView(line);
    for(int j=0;j<7;j++){
@@ -208,11 +243,11 @@ public class Main extends Activity {
     TextView day=calendarLabel(now?"今":""+d.getDayOfMonth(),16,sel?contrast:now?green:ink,sel||now);
     cell.addView(day,ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
     TextView status=calendarLabel(total==0?" ":done==total?"✓":(overdue?"! ":"")+(total-done),dark?12:11,sel?contrast:overdue?red:green,true);
-    cell.addView(status,ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);if(other&&!now)cell.setAlpha(dark?.76f:.42f);
+    if(counts)cell.addView(status,ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);if(other&&!now)cell.setAlpha(dark?.76f:.42f);
     cell.setContentDescription(d+" 共"+total+"项，已完成"+done+"项");cell.setOnClickListener(v->go(d));cell.setFocusable(true);flex(line,cell);
    }
   }
-  if(monthly){gap(cal,6);TextView legend=txt("数字为待办数     ✓ 全部完成     ! 有逾期",12,gray,false);legend.setGravity(17);cal.addView(legend);}
+  if(monthly&&counts){gap(cal,6);TextView legend=txt("数字为待办数     ✓ 全部完成     ! 有逾期",12,gray,false);legend.setGravity(17);cal.addView(legend);}
   gap(cal,6);
   View rule=new View(this);rule.setBackgroundColor(dark?0xff52616e:0xffd0ddd7);cal.addView(rule,-1,dp(1));
   LinearLayout actions=box(true);cal.addView(actions);
@@ -227,7 +262,9 @@ public class Main extends Activity {
  }
  void refresh(){
   if(slide!=null&&slide.isRunning())slide.cancel();
-  nav();body.removeAllViews();ArrayList<Plan> plans=new ArrayList<>(),all=new ArrayList<>();int count=0;
+  body.removeAllViews();bar.setVisibility(preferences?View.GONE:View.VISIBLE);
+  if(preferences){calendarCard=null;preferencesPage();return;}
+  nav();ArrayList<Plan> plans=new ArrayList<>(),all=new ArrayList<>();int count=0;
   for(String id:ids()){
    Plan a=new Plan(id);all.add(a);
    if(manage||Rule.matches(a.start,a.type,a.days,date)){plans.add(a);if(a.done())count++;}
@@ -264,7 +301,12 @@ public class Main extends Activity {
    gap(body,30);TextView empty=txt(manage?"还没有计划":"给这一天定个小目标吧",16,gray,false);empty.setGravity(17);body.addView(empty);gap(body,12);
    body.addView(btn("＋ 添加第一项计划",green,mint,v->edit(null)));
   }
-  for(Plan a:plans)card(a);
+  boolean fold=!manage&&count>0&&p.getInt("completed",0)==1;
+  for(Plan a:plans)if(!fold||!a.done())card(a);
+  if(fold){
+   gap(body,12);body.addView(btn((showCompleted?"收起":"展开")+"已完成事项（"+count+"）",green,mint,v->{showCompleted=!showCompleted;refresh();}));
+   if(showCompleted)for(Plan a:plans)if(a.done())card(a);
+  }
  }
  void card(Plan a){
   gap(body,10);LinearLayout c=box(true);c.setBackground(bg(white,18));pad(c,12,14);
@@ -372,7 +414,7 @@ public class Main extends Activity {
   flex(alarmRow,bell);gap(alarmRow,6);
   alarmRow.addView(btn("关闭",gray,soft,v->{a.bell="";bell.setText("设置闹钟");}));
   form.addView(alarmRow);gap(form,5);
-  form.addView(txt("提前完成会跳过本次闹钟。响铃最长 1 分钟，可从通知栏停止。",13,gray,false));
+  form.addView(txt("提前完成会跳过本次闹钟。响铃最长 "+Rule.durations[p.getInt("ringLength",1)]+"，可从通知栏停止。",13,gray,false));
   gap(form,8);form.addView(detail);
 
   if(old!=null&&old.type!=0)form.addView(txt("编辑会影响整组日程，原有记录按日期保留。",13,gray,false));
