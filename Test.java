@@ -13,6 +13,24 @@ class Test {
   check(Rule.matches(start,3,1,d)&&!Rule.matches(start,3,1,d.minusDays(1)));
   check(Rule.matches(start,3,1,d.plusYears(1)));
   check(!Rule.matches(start,3,1L<<31,d));
+  for(int y=2000;y<2400;y++)for(int m=1;m<=12;m++){
+   LocalDate first=LocalDate.of(y,m,1),begin=Rule.begin(first,true);
+   int rows=Rule.rows(first,true);
+   check(begin.getDayOfWeek()==DayOfWeek.MONDAY&&!begin.isAfter(first)&&begin.plusDays(7).isAfter(first));
+   check(rows>=4&&rows<=6);
+   check(begin.plusDays(rows*7).isAfter(first.withDayOfMonth(first.lengthOfMonth())));
+   check(!begin.plusDays((rows-1)*7).isAfter(first.withDayOfMonth(first.lengthOfMonth())));
+   check(Rule.upcoming(first,3,1L<<31,first).size()==3);
+  }
+  for(int i=1;i<=7;i++){
+   LocalDate day=start.plusDays(i-1);
+   check(Rule.begin(day,false).equals(start));
+   check(Rule.matches(start,2,62,day)==(i<=5));
+   check(Rule.matches(start,2,192,day)==(i>=6));
+   check(Rule.upcoming(start,2,1L<<i,start).get(0).equals(day));
+  }
+  check(Rule.upcoming(start,2,42,start).equals(java.util.Arrays.asList(start,start.plusDays(2),start.plusDays(4))));
+  check(Rule.upcoming(start,3,(1L<<1)|(1L<<15)|1,d.withDayOfMonth(1)).equals(java.util.Arrays.asList(d.withDayOfMonth(1),d.withDayOfMonth(15),d)));
   long now=stamp(d);
   for(String id:new String[]{"one","two"}){
    Rule.Window w=Rule.schedule(id,start,1,0,time,zone,now-1,now,k->false);

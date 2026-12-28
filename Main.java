@@ -11,12 +11,14 @@ import java.time.*;
 import java.util.*;
 
 public class Main extends Activity {
- static final int ink=0xff183d34, green=0xff087456, mint=0xffdff1e5, white=-1,gray=0xff60756d, lime=0xffcefa91,soft=0xffedf1eb;
+ int ink=0xff183d34, green=0xff087456, mint=0xffdff1e5, white=-1,gray=0xff60756d, lime=0xffcefa91,soft=0xffedf1eb;
  static final String[] types={"临时","每天","每周","每月"};
  static final String week="日一二三四五六日";
  LocalDate date=LocalDate.now(),today=date;
  SharedPreferences p;
- LinearLayout body,list;
+ LinearLayout body,bar;
+ boolean monthly,dark;
+ int contrast=-1,red=0xffb13928,hero=0xff153f36;
  ScrollView scroll;
  boolean manage;
  int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
@@ -29,27 +31,34 @@ public class Main extends Activity {
   TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(strong)t.setTypeface(Typeface.DEFAULT_BOLD);return t;
  }
  TextView btn(String s,int fg,int fill,View.OnClickListener click){
-  TextView t=txt(s,15,fg,true);t.setGravity(17);t.setBackground(bg(fill,15));pad(t,10,10);t.setMinHeight(dp(44));t.setOnClickListener(click);t.setFocusable(true);return t;
+  TextView t=txt(s,15,fg,true);t.setGravity(17);t.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x287f9c91),bg(fill,14),bg(-1,14)));pad(t,10,10);t.setMinHeight(dp(44));t.setOnClickListener(click);t.setFocusable(true);return t;
  }
  void flex(LinearLayout l,View v){l.addView(v,new LinearLayout.LayoutParams(0,-2,1));}
  void gap(LinearLayout l,int n){l.addView(new Space(this),dp(n),dp(n));}
  String md(LocalDate d){return d.getMonthValue()+"月"+d.getDayOfMonth()+"日";}
  void pick(LocalDate d,java.util.function.Consumer<LocalDate> cb){
-  new DatePickerDialog(this,(v,y,m,a)->cb.accept(LocalDate.of(y,m+1,a)),d.getYear(),d.getMonthValue()-1,d.getDayOfMonth()).show();
+  DatePickerDialog picker=new DatePickerDialog(this,(v,y,m,a)->cb.accept(LocalDate.of(y,m+1,a)),d.getYear(),d.getMonthValue()-1,d.getDayOfMonth());
+  picker.setButton(-3,"回到今天",(dialog,which)->cb.accept(LocalDate.now()));
+  picker.show();
  }
  public void onCreate(Bundle b){
-  super.onCreate(b);p=getSharedPreferences("plans",0);
+  p=getSharedPreferences("plans",0);
+  int theme=p.getInt("theme",0);
+  dark=theme==2||theme==0&&(getResources().getConfiguration().uiMode&48)==32;
+  if(dark){
+   setTheme(getResources().getIdentifier("Night","style",getPackageName()));
+   ink=0xffecf6f1;green=0xff78e3b7;mint=0xff224639;white=0xff1b2926;gray=0xffadc2ba;
+   soft=0xff283934;contrast=0xff0b3024;red=0xffffa698;hero=0xff20483c;
+  }
+  super.onCreate(b);monthly=p.getBoolean("month",false);
   if(b!=null){date=LocalDate.parse(b.getString("day",date.toString()));manage=b.getBoolean("manage");}
   LinearLayout root=box(false);
   if(Build.VERSION.SDK_INT>=35){
    root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(a.left,a.top,a.right,a.bottom);return i;});
-   root.post(()->{if(root.getWindowInsetsController()!=null)root.getWindowInsetsController().setSystemBarsAppearance(24,24);});
+   root.post(()->{if(root.getWindowInsetsController()!=null)root.getWindowInsetsController().setSystemBarsAppearance(dark?0:24,24);});
   }
   scroll=new ScrollView(this);body=box(false);pad(body,16,12);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-  LinearLayout bar=box(true);pad(bar,16,10);bar.setBackgroundColor(white);
-  flex(bar,btn("今 天",green,mint,v->go(LocalDate.now())));gap(bar,10);
-  flex(bar,btn("全部计划",ink,soft,v->{manage=!manage;refresh();scroll.scrollTo(0,0);}));
-  gap(bar,10);flex(bar,btn("＋ 新建",white,green,v->edit(null)));root.addView(bar);
+  bar=box(true);pad(bar,12,10);bar.setBackgroundColor(white);root.addView(bar);
   setContentView(root);if(b==null)openDate(getIntent());refresh();
  }
  public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("day",date.toString());b.putBoolean("manage",manage);}
@@ -79,16 +88,74 @@ public class Main extends Activity {
   String note(){return p.getString(key()+"n","");}
   String label(){
    StringJoiner j=new StringJoiner("、");
-   if(type>=2)for(int i=1;i<=(type==2?7:31);i++)if((days&(1L<<i))!=0)j.add(type==2?week.substring(i,i+1):i+"日");
+   if(type>=2)for(int i=1;i<=(type==2?7:31);i++)if((days&(1L<<i))!=0)j.add(type==2?"周"+week.charAt(i):i+"日");
    if(type==3&&(days&1)!=0)j.add("最后一天");
-   return types[type]+j;
+   return type==2?j.toString():types[type]+j;
   }
  }
  Set<String> ids(){return new HashSet<>(p.getStringSet("ids",Collections.emptySet()));}
+ void appearance(){
+  String[] names={"跟随系统","日间模式","夜间模式"};
+  new AlertDialog.Builder(this).setTitle("外观").setSingleChoiceItems(names,p.getInt("theme",0),(dialog,k)->{
+   dialog.dismiss();p.edit().putInt("theme",k).apply();recreate();
+  }).setNegativeButton("取消",null).show();
+ }
+ void nav(){
+  bar.removeAllViews();
+  for(int i=0;i<3;i++){
+   int k=i;boolean active=i==(manage?2:monthly?1:0);
+   TextView b=btn(new String[]{"周视图","月视图","计划"}[i],active?green:gray,active?mint:0,v->{
+    manage=k==2;if(!manage){monthly=k==1;p.edit().putBoolean("month",monthly).apply();}
+    refresh();scroll.scrollTo(0,0);
+   });
+   pad(b,0,8);flex(bar,b);
+  }
+  gap(bar,6);bar.addView(btn("＋ 新建",contrast,green,v->edit(null)));
+ }
+ void calendar(ArrayList<Plan> all){
+  LinearLayout header=box(true);
+  TextView title=txt(date.getYear()+"年"+date.getMonthValue()+"月 ▾",22,ink,true);
+  title.setOnClickListener(v->pick(date,this::go));title.setGravity(16);title.setMinHeight(dp(46));flex(header,title);
+  header.addView(btn("今天",green,mint,v->go(LocalDate.now())));gap(header,6);
+  header.addView(btn("外观",gray,white,v->appearance()));body.addView(header);gap(body,9);
+  LinearLayout cal=box(false);pad(cal,8,8);cal.setBackground(bg(white,22));body.addView(cal);
+  LinearLayout head=box(true);cal.addView(head);
+  TextView prev=btn("‹",ink,soft,v->go(monthly?date.minusMonths(1):date.minusWeeks(1)));
+  TextView next=btn("›",ink,soft,v->go(monthly?date.plusMonths(1):date.plusWeeks(1)));
+  prev.setContentDescription(monthly?"上一月":"上一周");next.setContentDescription(monthly?"下一月":"下一周");
+  for(TextView arrow:new TextView[]{prev,next}){arrow.setTextSize(24);pad(arrow,0,0);arrow.setMinWidth(dp(44));}
+  head.addView(prev);
+  LocalDate begin=Rule.begin(date,monthly);
+  TextView range=txt(monthly?"整月预览":md(begin)+" – "+md(begin.plusDays(6)),15,ink,true);range.setGravity(17);flex(head,range);head.addView(next);
+  gap(cal,8);LinearLayout names=box(true);cal.addView(names);
+  for(int i=1;i<=7;i++){TextView w=txt(week.substring(i,i+1),13,i>5?green:gray,true);w.setGravity(17);flex(names,w);}
+  int rows=Rule.rows(date,monthly);
+  for(int r=0;r<rows;r++){
+   gap(cal,3);LinearLayout line=box(true);cal.addView(line);
+   for(int j=0;j<7;j++){
+    LocalDate d=begin.plusDays(r*7+j);
+    boolean sel=d.equals(date),now=d.equals(today),other=monthly&&d.getMonthValue()!=date.getMonthValue();
+    int total=0,done=0;boolean overdue=false;
+    for(Plan a:all)if(Rule.matches(a.start,a.type,a.days,d)){
+     total++;
+     if(p.getBoolean(Rule.key(a.id,d)+"c",false))done++;
+     else if(!a.time.isEmpty()&&d.atTime(LocalTime.parse(a.time)).isBefore(LocalDateTime.now()))overdue=true;
+    }
+    LinearLayout cell=box(false);cell.setGravity(17);cell.setMinimumHeight(dp(48));
+    GradientDrawable tile=bg(sel?green:now?mint:0,14);if(now&&!sel)tile.setStroke(dp(1),green);cell.setBackground(tile);
+    cell.addView(txt(now?"今":""+d.getDayOfMonth(),16,sel?contrast:now?green:ink,sel||now));
+    TextView status=txt(total==0?" ":done==total?"✓":(overdue?"! ":"")+(total-done),11,sel?contrast:overdue?red:green,true);
+    cell.addView(status);if(other)cell.setAlpha(.42f);
+    cell.setContentDescription(d+" 共"+total+"项，已完成"+done+"项");cell.setOnClickListener(v->go(d));cell.setFocusable(true);flex(line,cell);
+   }
+  }
+  if(monthly){gap(cal,6);TextView legend=txt("数字为待办数     ✓ 全部完成     ! 有逾期",12,gray,false);legend.setGravity(17);cal.addView(legend);}
+  gap(body,14);
+ }
  void refresh(){
-  body.removeAllViews();ArrayList<Plan> plans=new ArrayList<>();int count=0;
+  nav();body.removeAllViews();ArrayList<Plan> plans=new ArrayList<>(),all=new ArrayList<>();int count=0;
   for(String id:ids()){
-   Plan a=new Plan(id);
+   Plan a=new Plan(id);all.add(a);
    if(manage||Rule.matches(a.start,a.type,a.days,date)){plans.add(a);if(a.done())count++;}
   }
   plans.sort(Comparator.comparing((Plan a)->manage?a.start.toString():a.done()?"1":"0").thenComparing(a->a.time).thenComparing(a->a.title));
@@ -97,30 +164,20 @@ public class Main extends Activity {
    flex(h,txt("全部计划",26,ink,true));h.addView(btn("返回日程",green,mint,v->go(date)));body.addView(h);
    gap(body,12);body.addView(txt("共 "+plans.size()+" 项  ·  点击计划可编辑或删除",14,gray,false));
   }else{
-   TextView month=txt(date.getYear()+"年"+date.getMonthValue()+"月  ▾",23,ink,true);month.setOnClickListener(v->pick(date,this::go));flex(h,month);
-   append(h,btn("‹",ink,white,v->go(date.minusWeeks(1)))).setContentDescription("上一周");
-   gap(h,8);append(h,btn("›",ink,white,v->go(date.plusWeeks(1)))).setContentDescription("下一周");
-   body.addView(h);gap(body,12);
-   LinearLayout w=box(true);LocalDate mon=date.minusDays(date.getDayOfWeek().getValue()-1);
-   for(int i=1;i<=7;i++){
-    LocalDate d=mon.plusDays(i-1);boolean sel=d.equals(date),now=d.equals(today);
-    TextView t=btn((now?"今":week.substring(i,i+1))+"\n"+d.getDayOfMonth(),sel?white:now?green:ink,sel?green:now?mint:0,v->go(d));
-    t.setLineSpacing(dp(5),1);pad(t,0,9);flex(w,t);
-   }
-   body.addView(w);gap(body,16);
-   LinearLayout panel=box(false);panel.setBackground(bg(ink,22));pad(panel,20,18);
-   LinearLayout row=box(true);flex(row,txt((date.equals(today)?"今天  ":"")+md(date),19,white,true));
-   row.addView(txt(count+" / "+plans.size(),24,lime,true));panel.addView(row);gap(panel,12);
+   calendar(all);
+   LinearLayout panel=box(false);panel.setBackground(bg(hero,22));pad(panel,18,12);
+   LinearLayout row=box(true);flex(row,txt((date.equals(today)?"今天  ":"")+md(date)+" 周"+week.charAt(date.getDayOfWeek().getValue()),17,-1,true));
+   row.addView(txt(count+" / "+plans.size(),20,lime,true));panel.addView(row);gap(panel,12);
    FrameLayout track=new FrameLayout(this);track.setBackground(bg(0xff406357,6));
    View fill=new View(this);fill.setBackground(bg(lime,6));track.addView(fill,0,-1);
    final int done=count;track.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)fill.setLayoutParams(new FrameLayout.LayoutParams((r-l)*done/Math.max(1,plans.size()),-1));});
    panel.addView(track,-1,dp(7));gap(panel,12);
-   panel.addView(txt(plans.isEmpty()?"还没有安排":count==plans.size()?"全部完成，辛苦了！":"还有 "+(plans.size()-count)+" 项待完成",14,white,false));
-   body.addView(panel);gap(body,20);body.addView(txt("日程清单",18,ink,true));
+   panel.addView(txt(plans.isEmpty()?"还没有安排":count==plans.size()?"全部完成，辛苦了！":"还有 "+(plans.size()-count)+" 项待完成",14,-1,false));
+   body.addView(panel);gap(body,16);body.addView(txt("当天日程",17,ink,true));
   }
   for(String id:ids())if(!p.getString(id+"h","").isEmpty()){
    boolean off=!Reminder.enabled(this);
-   if(off||!Reminder.exact(this)){gap(body,10);body.addView(btn(off?"通知已关闭 · 点击开启提醒":"提醒可能延迟 · 开启准时提醒",0xff87511c,0xffffedd4,v->settings(off)));}
+   if(off||!Reminder.exact(this)){gap(body,10);body.addView(btn(off?"通知已关闭 · 点击开启提醒":"提醒可能延迟 · 开启准时提醒",dark?0xffffcb89:0xff87511c,dark?0xff483728:0xffffedd4,v->settings(off)));}
    break;
   }
   if(plans.isEmpty()){
@@ -139,7 +196,7 @@ public class Main extends Activity {
   LinearLayout content=box(false);
   TextView title=txt(a.title,17,done?gray:ink,true);if(done)title.setPaintFlags(title.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG);content.addView(title);
   boolean late=!manage&&!done&&!a.time.isEmpty()&&date.atTime(LocalTime.parse(a.time)).isBefore(LocalDateTime.now());
-  gap(content,5);content.addView(txt((a.time.isEmpty()?"全天":a.time+(late?" 已逾期":" 截止"))+"  ·  "+a.label(),13,late?0xffac4529:green,true));
+  gap(content,5);content.addView(txt((a.time.isEmpty()?"全天":a.time+(late?" 已逾期":" 截止"))+"  ·  "+a.label(),13,late?red:green,true));
   if(manage)content.addView(txt(a.start+(a.type==0?"":" 起"),13,gray,false));
   if(!a.detail.isEmpty())content.addView(txt(a.detail,14,gray,false));
   if(!manage&&!a.note().isEmpty()){gap(content,5);content.addView(txt("备注  "+a.note(),14,ink,false));}
@@ -147,7 +204,7 @@ public class Main extends Activity {
   c.setOnClickListener(v->{if(manage)edit(a);else note(a);});body.addView(c);
  }
  EditText input(String hint,String val,boolean single){
-  EditText e=new EditText(this);e.setTextSize(16);e.setHint(hint);e.setText(val);e.setSingleLine(single);if(!single)e.setMaxLines(5);return e;
+  EditText e=new EditText(this);e.setTextColor(ink);e.setHintTextColor(gray);e.setTextSize(16);e.setHint(hint);e.setText(val);e.setSingleLine(single);if(!single)e.setMaxLines(5);return e;
  }
  void note(Plan a){
   String key=a.key()+"n";EditText e=input("记录这次的进展或感想",a.note(),false);e.setMinLines(3);pad(e,20,10);
@@ -155,42 +212,73 @@ public class Main extends Activity {
  }
  View append(LinearLayout l,View v){l.addView(v);return v;}
  void edit(Plan old){
-  Plan a=old==null?new Plan(UUID.randomUUID().toString()):old;
+  Plan a=new Plan(old==null?UUID.randomUUID().toString():old.id);
   LinearLayout form=box(false);pad(form,20,8);ScrollView sv=new ScrollView(this);sv.addView(form);
   EditText name=input("目标或日程名称",a.title,true),detail=input("计划说明（选填）",a.detail,false);
-  form.addView(name);form.addView(detail);gap(form,12);
-  form.addView(txt("开始日期",14,gray,true));
-  TextView start=btn(a.start.toString(),ink,soft,null);
-  start.setOnClickListener(v->pick(a.start,d->{a.start=d;start.setText(d.toString());}));form.addView(start);gap(form,10);
-  form.addView(txt("截止时间 · 未完成时通知",14,gray,true));
+  form.addView(name);gap(form,10);
+  TextView dateLabel=txt("日期",14,gray,true);
+  form.addView(dateLabel);gap(form,4);
+  LinearLayout dateLine=box(true);form.addView(dateLine);
+  TextView start=btn("",ink,soft,null);
+  flex(dateLine,start);gap(dateLine,6);
+  TextView jump=btn("今天",green,mint,null);dateLine.addView(jump);
+  gap(form,14);form.addView(txt("重复方式",14,gray,true));gap(form,6);
+  LinearLayout choices=box(true),grid=box(false);form.addView(choices);gap(form,10);form.addView(grid);
+  long[] masks=new long[4];
+  if(old!=null)masks[a.type]=a.days;
+  Runnable render=new Runnable(){public void run(){
+   dateLabel.setText(a.type==0?"日程日期":"从这一天开始重复");
+   start.setText(a.start+"  周"+week.charAt(a.start.getDayOfWeek().getValue()));
+   choices.removeAllViews();grid.removeAllViews();
+   for(int i=0;i<4;i++){int k=i;boolean on=a.type==i;
+    if(i!=0)gap(choices,4);
+    TextView option=btn(i==0?"仅一次":types[i],on?contrast:ink,on?green:soft,v->{a.type=k;run();});option.setSelected(on);pad(option,0,6);flex(choices,option);
+   }
+   if(a.type<2){grid.addView(txt(a.type==0?"仅安排在所选日期":"每天重复，完成状态按天记录",13,gray,false));return;}
+   boolean weekly=a.type==2;
+   grid.addView(txt(weekly?"每周哪几天？可多选":"每月哪几天？可多选",16,ink,true));
+   if(weekly){
+    LinearLayout presets=box(true);grid.addView(presets);gap(grid,6);
+    for(int i=0;i<3;i++){long value=new long[]{62,192,0}[i];TextView t=btn(new String[]{"周一至五","周末","清空"}[i],green,0,v->{masks[2]=value;run();});pad(t,0,2);t.setTextSize(14);flex(presets,t);}
+   }else{gap(grid,5);grid.addView(txt("没有所选日期的月份会跳过。",13,gray,false));gap(grid,6);}
+   int cols=weekly?4:7;
+   for(int row=0;row<(weekly?2:5);row++){
+    LinearLayout line=box(true);grid.addView(line);gap(grid,4);
+    for(int j=1;j<=cols;j++){
+     if(j>1)gap(line,3);int k=row*cols+j;
+     if(k>(weekly?7:31)){flex(line,new Space(Main.this));continue;}
+     long bit=1L<<k;boolean sel=(masks[a.type]&bit)!=0;
+     String label=weekly?"周"+week.charAt(k):""+k;
+     TextView item=btn(label,sel?contrast:ink,sel?green:soft,v->{masks[a.type]^=bit;run();});
+     item.setSelected(sel);item.setContentDescription(label+(weekly?"":"日")+(sel?"，已选":"，未选"));pad(item,0,4);flex(line,item);
+    }
+   }
+   if(!weekly){
+    boolean end=(masks[3]&1)!=0;
+    grid.addView(btn((end?"✓  ":"")+"每月最后一天",end?contrast:green,end?green:mint,v->{masks[3]^=1;run();}));
+   }
+   gap(grid,8);
+   long mask=masks[a.type];
+   if(mask==0){grid.addView(txt("请至少选择一天",14,red,false));return;}
+   Plan summary=new Plan(a.id);summary.type=a.type;summary.days=mask;
+   grid.addView(txt("已选  "+summary.label(),14,green,true));
+   StringJoiner upcoming=new StringJoiner("、");
+   for(LocalDate d:Rule.upcoming(a.start,a.type,mask,today))upcoming.add(md(d));
+   grid.addView(txt("接下来  "+upcoming,13,gray,false));
+  }};
+  java.util.function.Consumer<LocalDate> choose=d->{a.start=d;render.run();};
+  start.setOnClickListener(v->pick(a.start,choose));jump.setOnClickListener(v->choose.accept(LocalDate.now()));
+  render.run();gap(form,14);
+  form.addView(txt("截止时间 · 未完成时通知",14,gray,true));gap(form,5);
   LinearLayout deadline=box(true);
   TextView time=btn(a.time.isEmpty()?"设置时间":a.time,green,mint,null);
   time.setOnClickListener(v->{LocalTime t=a.time.isEmpty()?LocalTime.of(18,0):LocalTime.parse(a.time);
-    new TimePickerDialog(this,(picker,h,m)->{a.time=LocalTime.of(h,m).toString();time.setText(a.time);},t.getHour(),t.getMinute(),true).show();});
-  flex(deadline,time);gap(deadline,6);deadline.addView(btn("不设置",gray,soft,v->{a.time="";time.setText("设置时间");}));form.addView(deadline);gap(form,12);
-  form.addView(txt("重复方式",14,gray,true));LinearLayout choices=box(true),grid=box(false);form.addView(choices);gap(form,8);form.addView(grid);
-  long[] masks={0,0,1L<<a.start.getDayOfWeek().getValue(),1L<<a.start.getDayOfMonth()};
-  if(old!=null)masks[a.type]=a.days;
-  Runnable render=new Runnable(){public void run(){
-   choices.removeAllViews();grid.removeAllViews();
-   for(int i=0;i<4;i++){int k=i;boolean on=a.type==i;
-    TextView option=btn(types[i],on?white:ink,on?green:soft,v->{a.type=k;run();});pad(option,0,6);flex(choices,option);
-   }
-   if(a.type<2){grid.addView(txt(a.type==0?"仅安排在所选日期":"从开始日期起，每天重复",13,gray,false));return;}
-   boolean weekly=a.type==2;
-   grid.addView(txt(weekly?"选择星期，可多选":"可多选。没有该日期的月份会跳过。",13,gray,false));
-   for(int row=0;row<(weekly?1:5);row++){
-    LinearLayout line=box(true);grid.addView(line);
-    for(int j=1;j<=7;j++){
-     int k=row*7+j;
-     if(k>31){flex(line,new Space(Main.this));continue;}
-     long bit=1L<<k;boolean sel=(masks[a.type]&bit)!=0;
-     TextView item=btn(weekly?week.substring(k,k+1):""+k,sel?white:ink,sel?green:0,v->{masks[a.type]^=bit;run();});pad(item,0,4);flex(line,item);
-    }
-   }
-   if(!weekly)grid.addView(btn("每月最后一天",(masks[3]&1)!=0?white:green,(masks[3]&1)!=0?green:soft,v->{masks[3]^=1;run();}));
-  }};
-  render.run();
+   TimePickerDialog clock=new TimePickerDialog(this,(picker,h,m)->{a.time=LocalTime.of(h,m).toString();time.setText(a.time);},t.getHour(),t.getMinute(),true);
+   clock.setButton(-3,"定位到今天",(dialog,which)->choose.accept(LocalDate.now()));
+   clock.show();
+   clock.getButton(-3).setOnClickListener(button->{choose.accept(LocalDate.now());Toast.makeText(this,"开始日期已设为今天",0).show();});
+  });
+  flex(deadline,time);gap(deadline,6);deadline.addView(btn("不设置",gray,soft,v->{a.time="";time.setText("设置时间");}));form.addView(deadline);gap(form,8);form.addView(detail);
   if(old!=null&&old.type!=0)form.addView(txt("编辑会影响整组日程，原有记录按日期保留。",13,gray,false));
   AlertDialog dlg=new AlertDialog.Builder(this).setView(sv).setTitle(old==null?"新建计划":"编辑计划").setPositiveButton("保存",null).setNegativeButton("取消",null).create();
   if(old!=null)dlg.setButton(-3,"删除",(DialogInterface.OnClickListener)(d,i)->{
@@ -199,7 +287,11 @@ public class Main extends Activity {
     for(String key:p.getAll().keySet())if(key.startsWith(a.id))e.remove(key);e.apply();Reminder.clear(this,a.id);Reminder.sync(this);refresh();
    }).show();
   });
-  dlg.show();dlg.getButton(-1).setOnClickListener(v->{
+  dlg.show();
+  dlg.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels,dp(560)),-2);
+  dlg.getWindow().setBackgroundDrawable(bg(white,24));
+  dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+  dlg.getButton(-1).setOnClickListener(v->{
    String title=name.getText().toString().trim();if(title.isEmpty()){name.setError("请输入名称");return;}
    if(a.type>=2&&masks[a.type]==0){Toast.makeText(this,"请选择重复日期",0).show();return;}
    Set<String> all=ids();all.add(a.id);String id=a.id;

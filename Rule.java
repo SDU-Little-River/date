@@ -29,4 +29,21 @@ class Rule {
 
    Window result=new Window();result.next=next;result.missed=missed;return result;
  }
+ static LocalDate begin(LocalDate d,boolean month){
+  LocalDate first=month?d.withDayOfMonth(1):d;
+  return first.minusDays(first.getDayOfWeek().getValue()-1);
+ }
+ static int rows(LocalDate d,boolean month){
+  return month?(d.lengthOfMonth()+d.withDayOfMonth(1).getDayOfWeek().getValue()-1+6)/7:1;
+ }
+
+ static java.util.List<LocalDate> upcoming(LocalDate start,int type,long days,LocalDate today){
+  java.util.List<LocalDate> out=new java.util.ArrayList<>();
+  LocalDate from=start.isAfter(today)?start:today;
+  for(int i=0;i<190&&out.size()<3;i++){
+   LocalDate day=from.plusDays(i);
+   if(matches(start,type,days,day))out.add(day);
+  }
+  return out;
+ }
 }
