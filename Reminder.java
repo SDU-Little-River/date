@@ -7,7 +7,7 @@ import java.time.*;
 import java.util.*;
 public class Reminder extends BroadcastReceiver {
  static final String CHANNEL="deadlines";
- public void onReceive(Context c,Intent i){sync(c);}
+ public void onReceive(Context c,Intent i){sync(c,i.getAction()==null||"dayleaf.RING".equals(i.getAction()));}
  static boolean exact(Context c){return Build.VERSION.SDK_INT<31||c.getSystemService(AlarmManager.class).canScheduleExactAlarms();}
  static boolean enabled(Context c){
   NotificationManager n=c.getSystemService(NotificationManager.class);
@@ -15,7 +15,9 @@ public class Reminder extends BroadcastReceiver {
   return n.areNotificationsEnabled()&&(ch==null||ch.getImportance()!=0);
  }
  static void clear(Context c,String id){c.getSystemService(NotificationManager.class).cancel(id,1);}
- static void sync(Context c){
+ static void sync(Context c){sync(c,true);}
+ static void sync(Context c,boolean ring){
+  Bell.sync(c,ring);
   SharedPreferences p=c.getSharedPreferences("plans",0);
   NotificationManager n=c.getSystemService(NotificationManager.class);
   n.createNotificationChannel(new NotificationChannel(CHANNEL,"未完成日程",NotificationManager.IMPORTANCE_HIGH));

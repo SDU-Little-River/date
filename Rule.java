@@ -46,4 +46,22 @@ class Rule {
   }
   return out;
  }
+ static long nextBell(String id,LocalDate start,int type,long days,LocalTime time,ZoneId zone,long now,java.util.function.Predicate<String> done){
+  LocalDate d=Instant.ofEpochMilli(now).atZone(zone).toLocalDate();
+  if(d.isBefore(start))d=start;
+  if(type==0&&d.isAfter(start))return Long.MAX_VALUE;
+  if(type>=2&&days==0)return Long.MAX_VALUE;
+  while(true){
+   if(matches(start,type,days,d)){
+    long at=d.atTime(time).atZone(zone).toInstant().toEpochMilli();
+    if(at>now&&!done.test(key(id,d)))return at;
+   }
+   if(type==0)return Long.MAX_VALUE;
+   d=d.plusDays(1);
+  }
+ }
+
+ static boolean swipe(boolean monthly,float dx,float dy,int distance){
+  return (monthly?-dy:dy)>=distance&&Math.abs(dy)>Math.abs(dx);
+ }
 }
