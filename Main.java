@@ -22,7 +22,13 @@ public class Main extends Activity {
  ScrollView scroll;
  boolean manage;
  int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
- GradientDrawable bg(int color,int r){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(r));return g;}
+ GradientDrawable bg(int color,int r){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(r));
+  if(dark){
+   if(color==white)g.setStroke(dp(1),0xff78899b);
+   else if(color==soft)g.setStroke(dp(1),0xff94a6ba);
+   else if(color==mint||color==hero)g.setStroke(dp(1),0xff6ed5b2);
+  }
+  return g;}
  void pad(View v,int x,int y){v.setPadding(dp(x),dp(y),dp(x),dp(y));}
  LinearLayout box(boolean horizontal){
   LinearLayout l=new LinearLayout(this);l.setOrientation(horizontal?0:1);if(horizontal)l.setGravity(16);return l;
@@ -47,8 +53,8 @@ public class Main extends Activity {
   dark=theme==2||theme==0&&(getResources().getConfiguration().uiMode&48)==32;
   if(dark){
    setTheme(getResources().getIdentifier("Night","style",getPackageName()));
-   ink=0xffecf6f1;green=0xff78e3b7;mint=0xff224639;white=0xff1b2926;gray=0xffadc2ba;
-   soft=0xff283934;contrast=0xff0b3024;red=0xffffa698;hero=0xff20483c;
+   ink=0xffffffff;green=0xff81ffd2;mint=0xff144d41;white=0xff242c36;gray=0xffdce4ee;
+   soft=0xff354150;contrast=0xff041912;red=0xffffb2a7;hero=0xff0b5547;lime=0xffdeff91;
   }
   super.onCreate(b);monthly=b!=null&&b.getBoolean("month",false);
   if(b!=null){date=LocalDate.parse(b.getString("day",date.toString()));manage=b.getBoolean("manage");}
@@ -58,7 +64,9 @@ public class Main extends Activity {
    root.post(()->{if(root.getWindowInsetsController()!=null)root.getWindowInsetsController().setSystemBarsAppearance(dark?0:24,24);});
   }
   scroll=new ScrollView(this);body=box(false);pad(body,16,12);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-  bar=box(true);pad(bar,12,10);bar.setBackgroundColor(white);root.addView(bar);
+  bar=box(true);pad(bar,12,10);bar.setBackgroundColor(white);
+  if(dark){View divider=new View(this);divider.setBackgroundColor(0xff78899b);root.addView(divider,-1,dp(1));}
+  root.addView(bar);
   setContentView(root);if(b==null)openDate(getIntent());refresh();
  }
  public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("day",date.toString());b.putBoolean("manage",manage);b.putBoolean("month",monthly);}
@@ -185,7 +193,7 @@ public class Main extends Activity {
   LocalDate begin=Rule.begin(date,monthly);
   TextView range=txt(monthly?"整月预览":md(begin)+" – "+md(begin.plusDays(6)),15,ink,true);range.setGravity(17);flex(head,range);head.addView(next);
   gap(cal,8);LinearLayout names=box(true);cal.addView(names);
-  for(int i=1;i<=7;i++){TextView w=calendarLabel(week.substring(i,i+1),13,i>5?green:gray,true);flex(names,w);}
+  for(int i=1;i<=7;i++){TextView w=calendarLabel(week.substring(i,i+1),dark?14:13,i>5?green:gray,true);flex(names,w);}
   int rows=Rule.rows(date,monthly);
   for(int r=0;r<rows;r++){
    gap(cal,3);LinearLayout line=box(true);cal.addView(line);
@@ -202,8 +210,8 @@ public class Main extends Activity {
     GradientDrawable tile=bg(sel?green:now?mint:0,14);if(now&&!sel)tile.setStroke(dp(1),green);cell.setBackground(tile);
     TextView day=calendarLabel(now?"今":""+d.getDayOfMonth(),16,sel?contrast:now?green:ink,sel||now);
     cell.addView(day,ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
-    TextView status=calendarLabel(total==0?" ":done==total?"✓":(overdue?"! ":"")+(total-done),11,sel?contrast:overdue?red:green,true);
-    cell.addView(status,ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);if(other)cell.setAlpha(.42f);
+    TextView status=calendarLabel(total==0?" ":done==total?"✓":(overdue?"! ":"")+(total-done),dark?12:11,sel?contrast:overdue?red:green,true);
+    cell.addView(status,ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);if(other&&!now)cell.setAlpha(dark?.76f:.42f);
     cell.setContentDescription(d+" 共"+total+"项，已完成"+done+"项");cell.setOnClickListener(v->go(d));cell.setFocusable(true);flex(line,cell);
    }
   }
@@ -229,7 +237,7 @@ public class Main extends Activity {
    LinearLayout panel=box(false);panel.setBackground(bg(hero,22));pad(panel,18,12);
    LinearLayout row=box(true);flex(row,txt((date.equals(today)?"今天  ":"")+md(date)+" 周"+week.charAt(date.getDayOfWeek().getValue()),17,-1,true));
    row.addView(txt(count+" / "+plans.size(),20,lime,true));panel.addView(row);gap(panel,12);
-   FrameLayout track=new FrameLayout(this);track.setBackground(bg(0xff406357,6));
+   FrameLayout track=new FrameLayout(this);track.setBackground(bg(dark?0xff031411:0xff406357,6));
    View fill=new View(this);fill.setBackground(bg(lime,6));track.addView(fill,0,-1);
    final int done=count;track.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)fill.setLayoutParams(new FrameLayout.LayoutParams((r-l)*done/Math.max(1,plans.size()),-1));});
    panel.addView(track,-1,dp(7));gap(panel,12);
@@ -257,14 +265,16 @@ public class Main extends Activity {
   gap(body,10);LinearLayout c=box(true);c.setBackground(bg(white,18));pad(c,12,14);
   boolean done=!manage&&a.done();
   if(!manage){
-   CheckBox check=new CheckBox(this);check.setChecked(done);check.setContentDescription(a.title+" 完成");
+   CheckBox check=new CheckBox(this);check.setChecked(done);
+   if(dark)check.setButtonTintList(android.content.res.ColorStateList.valueOf(done?green:ink));
+   check.setContentDescription(a.title+" 完成");
    check.setOnClickListener(v->{p.edit().putBoolean(a.key()+"c",check.isChecked()).apply();if(check.isChecked()&&date.toString().equals(p.getString(a.id+"shown","")))Reminder.clear(this,a.id);if(check.isChecked())Bell.dismiss(a.key());Bell.sync(this,true);refresh();});c.addView(check,dp(44),dp(48));
   }
   LinearLayout content=box(false);
   TextView title=txt(a.title,17,done?gray:ink,true);if(done)title.setPaintFlags(title.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG);content.addView(title);
   boolean late=!manage&&!done&&!a.time.isEmpty()&&date.atTime(LocalTime.parse(a.time)).isBefore(LocalDateTime.now());
-  gap(content,5);content.addView(txt((a.time.isEmpty()?(a.bell.isEmpty()?"全天":"无截止时间"):a.time+(late?" 已逾期":" 截止"))+"  ·  "+a.label(),13,late?red:green,true));
-  if(!a.bell.isEmpty())content.addView(txt("闹钟  "+a.bell+(done?"  ·  已完成":""),14,done?gray:green,true));
+  gap(content,5);content.addView(txt((a.time.isEmpty()?(a.bell.isEmpty()?"全天":"无截止时间"):a.time+(late?" 已逾期":" 截止"))+"  ·  "+a.label(),dark?14:13,late?red:green,true));
+  if(!a.bell.isEmpty())content.addView(txt("闹钟  "+a.bell+(done?"  ·  已完成":""),14,done?gray:dark?0xffffdf95:green,true));
   if(manage)content.addView(txt(a.start+(a.type==0?"":" 起"),13,gray,false));
   if(!a.detail.isEmpty())content.addView(txt(a.detail,14,gray,false));
   if(!manage&&!a.note().isEmpty()){gap(content,5);content.addView(txt("备注  "+a.note(),14,ink,false));}
