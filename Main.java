@@ -868,7 +868,7 @@ public class Main extends Activity {
       if (!k.matches(".+@[0-9]{4}-[0-9]{2}-[0-9]{2}n") || e.getValue().toString().trim().isEmpty())
         continue;
       String id = k.split("@")[0];
-      if (!ids().contains(id)) continue;
+      if (!ids().contains(id) || (manage && !new Plan(id).visibleInPlanList())) continue;
       String line =
           k.substring(k.length() - 11, k.length() - 1)
               + "  "
@@ -1864,6 +1864,10 @@ public class Main extends Activity {
     int count = 0;
     for (String id : ids()) {
       Plan a = new Plan(id);
+      if (manage && !a.visibleInPlanList()) {
+        selected.remove(id);
+        continue;
+      }
       all.add(a);
       if (manage
           ? (filter.isEmpty() || filter.equals(a.str("cat")))
@@ -1981,11 +1985,11 @@ public class Main extends Activity {
     if (plans.isEmpty() && manage && (!query.isEmpty() || !filter.isEmpty())) return;
     if (plans.isEmpty()) {
       gap(body, 30);
-      TextView empty = txt(manage ? "还没有计划" : "给这一天定个小目标吧", 16, gray, false);
+      TextView empty = txt(manage ? "暂无待编辑的计划" : "给这一天定个小目标吧", 16, gray, false);
       empty.setGravity(17);
       body.addView(empty);
       gap(body, 12);
-      body.addView(btn("＋ 添加第一项计划", green, mint, v -> edit(null)));
+      body.addView(btn(manage ? "＋ 新建计划" : "＋ 添加第一项计划", green, mint, v -> edit(null)));
     }
     boolean fold = !manage && count > 0 && p.getInt("completed", 0) == 1;
     for (Plan a : plans) if (!fold || !a.done()) card(a);

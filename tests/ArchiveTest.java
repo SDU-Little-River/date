@@ -47,6 +47,13 @@ class ArchiveTest {
         .putBoolean(k + "c", true)
         .putLong(k + "stamp", 1234567890123L)
         .apply();
+    Entry once = new Entry(a, id, now.plusDays(3));
+    if (once.visibleInPlanList() || !once.done(now)) throw new Error("completed one-off");
+    a.edit().putBoolean(k + "c", false).apply();
+    if (!once.visibleInPlanList()) throw new Error("reopened one-off");
+    a.edit().putBoolean(k + "c", true).putInt(id + "r", 1).apply();
+    if (!new Entry(a, id, now).visibleInPlanList()) throw new Error("recurring plan hidden");
+    a.edit().putInt(id + "r", 0).apply();
     Archive.restore(b, Archive.encode(a));
     if (!a.getAll().equals(b.getAll())) throw new Error("restore");
     try {

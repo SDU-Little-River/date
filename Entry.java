@@ -43,6 +43,10 @@ class Entry {
         && prefs.getString(Rule.key(id, d) + "skip", "").isEmpty();
   }
 
+  boolean visibleInPlanList() {
+    return type != 0 || !done(start);
+  }
+
   boolean done(LocalDate d) {
     return prefs.getBoolean(Rule.key(id, d) + "c", false)
         || prefs.getBoolean(Rule.key(id, d) + "quota", false);
