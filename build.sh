@@ -9,7 +9,7 @@ out=$(mktemp -d build/dayleaf.XXXXXXXX)
 mkdir "$out/classes"
 "$tools/aapt2" compile --dir res -o "$out/resources.zip"
 "$tools/aapt2" link -I "$jar" --manifest AndroidManifest.xml -o "$out/base.apk" "$out/resources.zip"
-sources=(Main.java Reminder.java Rule.java)
+sources=(Main.java Reminder.java Rule.java Holiday.java Entry.java Archive.java Widgets.java)
 if [[ -f Bell.java ]]; then sources+=(Bell.java); fi
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 -classpath "$jar" -d "$out/classes" "${sources[@]}"
 java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -cp "$out/classes" -d "$out/tests" Test.java
