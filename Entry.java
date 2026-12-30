@@ -43,13 +43,25 @@ class Entry {
         && prefs.getString(Rule.key(id, d) + "skip", "").isEmpty();
   }
 
+  boolean overdue(LocalDate day, LocalDateTime now) {
+    return !time.isEmpty() && day.atTime(LocalTime.parse(time)).isBefore(now);
+  }
+
+  String firstTime() {
+    if (time.isEmpty()) return bell.isEmpty() ? "99" : bell;
+    return bell.isEmpty() || time.compareTo(bell) <= 0 ? time : bell;
+  }
+
+  boolean checked(LocalDate day) {
+    return prefs.getBoolean(Rule.key(id, day) + "c", false);
+  }
+
   boolean visibleInPlanList() {
     return type != 0 || !done(start);
   }
 
   boolean done(LocalDate d) {
-    return prefs.getBoolean(Rule.key(id, d) + "c", false)
-        || prefs.getBoolean(Rule.key(id, d) + "quota", false);
+    return checked(d) || prefs.getBoolean(Rule.key(id, d) + "quota", false);
   }
 
   long next(LocalTime t, long now) {
@@ -80,7 +92,7 @@ class Entry {
     if (done) {
       e.remove(key + "later");
       Bell.dismiss(key);
-      if (key.equals(id + "@" + p.getString(id + "shown", ""))) Reminder.clear(c, id);
+      Reminder.clearOne(c, key);
     }
     e.apply();
   }

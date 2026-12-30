@@ -81,6 +81,10 @@ class Archive {
       if (k.matches(
               ".*@(.*)(stamp|later)|[0-9a-f-]{36}(last|at|snooze)|focusUntil|morningLast|eveningLast|savedDay")
           && !(value instanceof Long)) throw new IOException();
+      if (k.matches(".*@[0-9-]{10}quota") && !(value instanceof Boolean)) throw new IOException();
+      if (k.matches(".*(#[0-9-]{10}|@[0-9-]{10}focus)|[0-9a-f-]{36}(target|rank)|focusMinutes|slot")
+          && !(value instanceof Integer)) throw new IOException();
+      if (k.equals("focusKey") && !(value instanceof String)) throw new IOException();
       values.put(k, value);
     }
     for (String group : new String[] {"ids", "trash", "templates"}) {
@@ -99,11 +103,19 @@ class Archive {
               "bell",
               "end",
               "pause",
+              "pauseFrom",
+              "shown",
+              "snoozeKey",
               "tone",
               "targetText"
             }) {
           String s = (String) values.getOrDefault(id + suffix, "");
-          if (!s.isEmpty() && (suffix.equals("end") || suffix.equals("pause"))) LocalDate.parse(s);
+          if (!s.isEmpty() && Arrays.asList("end", "pause", "pauseFrom", "shown").contains(suffix))
+            LocalDate.parse(s);
+          if (suffix.equals("snoozeKey") && !s.isEmpty()) {
+            if (!s.startsWith(id + "@")) throw new IOException("闹钟记录无效");
+            LocalDate.parse(s.substring(id.length() + 1));
+          }
           if (!s.isEmpty() && (suffix.equals("h") || suffix.equals("bell"))) LocalTime.parse(s);
           if (suffix.equals("tone") && !s.isEmpty() && !s.startsWith("content://"))
             throw new IOException("铃声地址无效");

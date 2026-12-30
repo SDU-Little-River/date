@@ -28,7 +28,8 @@ public class Main extends Activity {
   boolean monthly, dark;
   int contrast = -1, red = 0xffb13928, hero = 0xff153f36;
   ScrollView scroll;
-  boolean manage;
+  boolean manage, pendingOnly;
+  final Dashboard dashboard = new Dashboard(this);
 
   int dp(int x) {
     return Math.round(x * getResources().getDisplayMetrics().density);
@@ -39,9 +40,9 @@ public class Main extends Activity {
     g.setColor(color);
     g.setCornerRadius(dp(r));
     if (dark) {
-      if (color == white) g.setStroke(dp(1), 0xff78899b);
-      else if (color == soft) g.setStroke(dp(1), 0xff94a6ba);
-      else if (color == mint || color == hero) g.setStroke(dp(1), 0xff6ed5b2);
+      if (color == white) g.setStroke(dp(1), 0xff43515e);
+      else if (color == soft) g.setStroke(dp(1), 0xff718396);
+      else if (color == mint) g.setStroke(dp(1), green);
     }
     return g;
   }
@@ -135,6 +136,7 @@ public class Main extends Activity {
     super.onCreate(b);
     monthly = b == null ? p.getInt("startup", 0) == 1 : b.getBoolean("month", false);
     preferences = b != null && b.getBoolean("preferences");
+    pendingOnly = b != null && b.getBoolean("pendingOnly");
     stats = b != null && b.getBoolean("statistics");
     if (b != null) {
       date = LocalDate.parse(b.getString("day", date.toString()));
@@ -163,13 +165,27 @@ public class Main extends Activity {
     scroll.addView(body);
     root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     bar = box(true);
-    pad(bar, 12, 10);
+    pad(bar, 6, 5);
     bar.setBackgroundColor(white);
+    bar.setElevation(dp(5));
     if (dark) {
       View divider = new View(this);
-      divider.setBackgroundColor(0xff78899b);
+      divider.setBackgroundColor(0xff43515e);
       root.addView(divider, -1, dp(1));
     }
+    undoBar =
+        btn(
+            "撤销上一步",
+            green,
+            mint,
+            v -> {
+              Undo step = undoData;
+              clearUndo();
+              if (step != null && step.revert(p)) change();
+              else message("记录已变化，已保留最新内容");
+            });
+    undoBar.setVisibility(View.GONE);
+    root.addView(undoBar);
     root.addView(bar);
     setContentView(root);
     if (b == null) openDate(getIntent());
@@ -183,6 +199,7 @@ public class Main extends Activity {
     b.putBoolean("month", monthly);
     b.putBoolean("preferences", preferences);
     b.putBoolean("statistics", stats);
+    b.putBoolean("pendingOnly", pendingOnly);
   }
 
   public void onBackPressed() {
@@ -199,6 +216,7 @@ public class Main extends Activity {
     }
     try {
       if (i.hasExtra("date")) {
+        pendingOnly = false;
         date = LocalDate.parse(i.getStringExtra("date"));
         stats = false;
         manage = false;
@@ -276,6 +294,7 @@ public class Main extends Activity {
 
   public void onStop() {
     body.removeCallbacks(tick);
+    undoBar.setVisibility(View.GONE);
     if (secrets.getBoolean("lock", false)) {
       unlocked = false;
       body.removeAllViews();
@@ -336,10 +355,11 @@ public class Main extends Activity {
   }
 
   void setting(String title, String value, View.OnClickListener click) {
-    gap(body, 7);
+    gap(body, 5);
     LinearLayout row = box(true);
     row.setBackground(bg(white, 16));
-    pad(row, 14, 15);
+    pad(row, 14, 12);
+    row.setMinimumHeight(dp(52));
     flex(row, txt(title, 16, ink, true));
     TextView current = txt(value + "  ›", 15, green, true);
     current.setGravity(Gravity.END);
@@ -665,6 +685,7 @@ public class Main extends Activity {
                             change();
                             message("已导入 " + count + " 项");
                           } catch (Exception ex) {
+                            clearUndo();
                             message("无法解析日历");
                           }
                       });
@@ -709,23 +730,28 @@ public class Main extends Activity {
   String filter = "", query = "";
   Set<String> selected = new LinkedHashSet<>();
 
-  String undoData;
-  long undoUntil;
+  Undo undoData;
+  TextView undoBar;
+  final Runnable expireUndo = this::clearUndo;
+
+  void clearUndo() {
+    undoData = null;
+    undoBar.setVisibility(View.GONE);
+    undoBar.removeCallbacks(expireUndo);
+  }
 
   void remember() {
-    undoData = Archive.encode(p);
-    undoUntil = System.currentTimeMillis() + 15000;
-    body.postDelayed(
-        () -> {
-          if (System.currentTimeMillis() >= undoUntil && undoData != null) {
-            undoData = null;
-            refresh();
-          }
-        },
-        15100);
+    undoData = new Undo(p);
+    undoBar.removeCallbacks(expireUndo);
+    undoBar.postDelayed(expireUndo, 15000);
+  }
+
+  void finishUndo() {
+    if (undoData != null && !undoData.finish(p)) clearUndo();
   }
 
   void change() {
+    finishUndo();
     Bell.dismissAllInvalid(this);
     Reminder.sync(this);
     refresh();
@@ -767,6 +793,7 @@ public class Main extends Activity {
     preferences = i == 4;
     manage = i == 1;
     selected.clear();
+    noteLimit = 30;
     query = "";
     filter = "";
     refresh();
@@ -774,32 +801,7 @@ public class Main extends Activity {
   }
 
   void nav() {
-    bar.removeAllViews();
-    int active = stats ? 3 : preferences ? 4 : manage ? 1 : 0;
-    for (int i = 0; i < 5; i++) {
-      int k = i;
-      TextView t =
-          btn(
-              new String[] {"日程", "计划", "＋", "统计", "设置"}[i],
-              i == 2 ? contrast : i == active ? green : gray,
-              i == 2 ? green : i == active ? mint : 0,
-              v -> {
-                if (k == 2) edit(null);
-                else page(k);
-              });
-      if (i == 2) {
-        t.setTextSize(22);
-        t.setContentDescription("新建，长按快捷添加");
-        t.setOnLongClickListener(
-            v -> {
-              quick();
-              return true;
-            });
-      }
-      pad(t, 0, 4);
-      flex(bar, t);
-      if (i < 4) gap(bar, 3);
-    }
+    dashboard.nav();
   }
 
   void quick() {
@@ -861,14 +863,17 @@ public class Main extends Activity {
         });
   }
 
+  int noteLimit = 30;
+
   void history(String term) {
     List<String> notes = new ArrayList<>();
+    Set<String> activeIds = ids();
     for (Map.Entry<String, ?> e : p.getAll().entrySet()) {
       String k = e.getKey();
       if (!k.matches(".+@[0-9]{4}-[0-9]{2}-[0-9]{2}n") || e.getValue().toString().trim().isEmpty())
         continue;
       String id = k.split("@")[0];
-      if (!ids().contains(id) || (manage && !new Plan(id).visibleInPlanList())) continue;
+      if (!activeIds.contains(id) || (manage && !new Plan(id).visibleInPlanList())) continue;
       String line =
           k.substring(k.length() - 11, k.length() - 1)
               + "  "
@@ -880,7 +885,20 @@ public class Main extends Activity {
     notes.sort(Collections.reverseOrder());
     if (!notes.isEmpty()) {
       section("历史备注 · " + notes.size());
+      int shown = 0;
       for (String s : notes) {
+        if (++shown > noteLimit) {
+          body.addView(
+              btn(
+                  "查看更多备注",
+                  green,
+                  0,
+                  v -> {
+                    noteLimit += 30;
+                    refresh();
+                  }));
+          break;
+        }
         gap(body, 6);
         TextView t = txt(s, 15, ink, false);
         t.setBackground(bg(white, 14));
@@ -931,6 +949,8 @@ public class Main extends Activity {
                       .putStringSet("trash", new HashSet<>(bin))
                       .putLong(id + "last", System.currentTimeMillis())
                       .remove(id + "at")
+                      .remove(id + "snooze")
+                      .remove(id + "snoozeKey")
                       .apply();
                   change();
                 } else
@@ -943,7 +963,7 @@ public class Main extends Activity {
                         for (String key : p.getAll().keySet())
                           if (key.startsWith(id)) e.remove(key);
                         e.apply();
-                        undoData = null;
+                        clearUndo();
                         refresh();
                       });
               });
@@ -1362,11 +1382,13 @@ public class Main extends Activity {
       boolean ongoing = true;
       for (int i = 0; i < 366; i++) {
         LocalDate d = today.minusDays(i);
+        if (d.isBefore(a.start)) break;
         if (!a.occurs(d)) continue;
+        minutes += p.getInt(Rule.key(a.id, d) + "focus", 0);
+        if (!a.checked(d) && a.done(d)) continue;
         total[i]++;
         n++;
-        minutes += p.getInt(Rule.key(a.id, d) + "focus", 0);
-        if (a.done(d)) {
+        if (a.checked(d)) {
           done[i]++;
           c++;
           streak++;
@@ -1692,28 +1714,25 @@ public class Main extends Activity {
     flex(header, title);
     header.addView(btn("今天", green, mint, v -> go(LocalDate.now())));
     gap(header, 6);
-    header.addView(btn("搜索", gray, white, v -> search()));
+    TextView search = btn("", ink, 0, v -> search());
+    search.setContentDescription("搜索日程和备注");
+    search.setCompoundDrawables(dashboard.icon("search", ink, 21), null, null, null);
+    search.setMinWidth(dp(44));
+    header.addView(search);
     body.addView(header);
-    gap(body, 9);
-    if (p.getInt("lunar", 0) == 0) {
-      String festival = Holiday.days.get(date.toString());
-      body.addView(
-          txt(
-              md(date) + "  农历" + Entry.lunar(date) + (festival == null ? "" : "  ·  " + festival),
-              14,
-              green,
-              true));
-    }
     LinearLayout cal = box(false);
     body.addView(cal);
     calendarCard = cal;
     boolean sunday = p.getInt("weekStart", 0) == 1, counts = p.getInt("counts", 0) == 0;
     LocalDate begin = Rule.begin(date, monthly, sunday);
-    TextView range =
-        txt(monthly ? "整月预览" : md(begin) + " – " + md(begin.plusDays(6)), 16, ink, true);
-    range.setGravity(Gravity.CENTER);
-    pad(range, 0, 6);
-    cal.addView(range);
+    String range = monthly ? "整月预览" : md(begin) + " – " + md(begin.plusDays(6));
+    if (p.getInt("lunar", 0) == 0) {
+      String festival = Holiday.days.get(date.toString());
+      range += "   ·   农历" + Entry.lunar(date) + (festival == null ? "" : "  " + festival);
+    }
+    TextView subtitle = txt(range, 13, gray, false);
+    pad(subtitle, 1, 4);
+    cal.addView(subtitle);
     gap(cal, 8);
     LinearLayout names = box(true);
     cal.addView(names);
@@ -1801,7 +1820,7 @@ public class Main extends Activity {
             green,
             0,
             v -> go(monthly ? date.plusMonths(1) : date.plusWeeks(1)));
-    TextView handle = btn(monthly ? "↑ 上滑收起" : "↓ 下拉展开", gray, 0, v -> toggleMonth());
+    TextView handle = btn(monthly ? "收起月历  ↑" : "展开月历  ↓", gray, 0, v -> toggleMonth());
     handle.setContentDescription(monthly ? "收起月历" : "展开月历");
     for (TextView action : new TextView[] {prev, handle, next}) {
       pad(action, 0, 4);
@@ -1818,6 +1837,8 @@ public class Main extends Activity {
       bar.setVisibility(View.GONE);
       return;
     }
+    finishUndo();
+    undoBar.setVisibility(undoData != null && !preferences && !stats ? View.VISIBLE : View.GONE);
     if (slide != null && slide.isRunning()) slide.cancel();
     body.removeAllViews();
     bar.setVisibility(View.VISIBLE);
@@ -1831,21 +1852,6 @@ public class Main extends Activity {
       preferencesPage();
       return;
     }
-    if (undoData != null && System.currentTimeMillis() < undoUntil)
-      body.addView(
-          btn(
-              "撤销上一步",
-              green,
-              mint,
-              v -> {
-                try {
-                  Archive.restore(p, undoData);
-                  undoData = null;
-                  change();
-                } catch (Exception ex) {
-                  message("撤销失败");
-                }
-              }));
     long remaining = p.getLong("focusUntil", 0) - System.currentTimeMillis();
     if (remaining > 0)
       body.addView(
@@ -1897,49 +1903,11 @@ public class Main extends Activity {
       manageTools(all);
     } else {
       calendar(all);
+      Planner.Agenda day = new Planner.Agenda(date, plans, LocalDateTime.now());
+      dashboard.summary(day, LocalDateTime.now());
       overdue(all);
-      LinearLayout panel = box(false);
-      panel.setBackground(bg(hero, 22));
-      pad(panel, 18, 12);
-      LinearLayout row = box(true);
-      flex(
-          row,
-          txt(
-              (date.equals(today) ? "今天  " : "")
-                  + md(date)
-                  + " 周"
-                  + week.charAt(date.getDayOfWeek().getValue()),
-              17,
-              -1,
-              true));
-      row.addView(txt(count + " / " + plans.size(), 20, lime, true));
-      panel.addView(row);
-      gap(panel, 12);
-      FrameLayout track = new FrameLayout(this);
-      track.setBackground(bg(dark ? 0xff031411 : 0xff406357, 6));
-      View fill = new View(this);
-      fill.setBackground(bg(lime, 6));
-      track.addView(fill, 0, -1);
-      final int done = count;
-      track.addOnLayoutChangeListener(
-          (v, l, t, r, b, ol, ot, or, ob) -> {
-            if (r - l != or - ol)
-              fill.setLayoutParams(
-                  new FrameLayout.LayoutParams((r - l) * done / Math.max(1, plans.size()), -1));
-          });
-      panel.addView(track, -1, dp(7));
-      gap(panel, 12);
-      panel.addView(
-          txt(
-              plans.isEmpty()
-                  ? "还没有安排"
-                  : count == plans.size() ? "全部完成，辛苦了！" : "还有 " + (plans.size() - count) + " 项待完成",
-              14,
-              -1,
-              false));
-      body.addView(panel);
-      gap(body, 16);
-      body.addView(txt("当天日程", 17, ink, true));
+      gap(body, 8);
+      dashboard.toolbar(all, day.pending.size());
     }
     boolean alarms = false, deadlines = false;
     for (Plan plan : all) {
@@ -1982,7 +1950,10 @@ public class Main extends Activity {
               }));
     }
     if (manage && !query.isEmpty()) history(query);
-    if (plans.isEmpty() && manage && (!query.isEmpty() || !filter.isEmpty())) return;
+    if (plans.isEmpty() && manage && (!query.isEmpty() || !filter.isEmpty())) {
+      body.addView(btn("没有匹配的计划 · 清除筛选", green, soft, v -> page(1)));
+      return;
+    }
     if (plans.isEmpty()) {
       gap(body, 30);
       TextView empty = txt(manage ? "暂无待编辑的计划" : "给这一天定个小目标吧", 16, gray, false);
@@ -1990,6 +1961,20 @@ public class Main extends Activity {
       body.addView(empty);
       gap(body, 12);
       body.addView(btn(manage ? "＋ 新建计划" : "＋ 添加第一项计划", green, mint, v -> edit(null)));
+    }
+    if (!manage && pendingOnly) {
+      if (!plans.isEmpty() && count == plans.size()) {
+        body.addView(
+            btn(
+                "没有待办 · 查看已完成",
+                green,
+                mint,
+                v -> {
+                  pendingOnly = false;
+                  refresh();
+                }));
+      } else for (Plan a : plans) if (!a.done()) card(a);
+      return;
     }
     boolean fold = !manage && count > 0 && p.getInt("completed", 0) == 1;
     for (Plan a : plans) if (!fold || !a.done()) card(a);
@@ -2009,16 +1994,15 @@ public class Main extends Activity {
   }
 
   void card(Plan a) {
-    gap(body, 10);
+    gap(body, 7);
     LinearLayout c = box(true);
     c.setBackground(bg(white, 18));
-    pad(c, 12, 14);
+    pad(c, manage ? 14 : 8, 12);
     boolean done = !manage && a.done();
     if (!manage) {
       CheckBox check = new CheckBox(this);
       check.setChecked(done);
-      if (dark)
-        check.setButtonTintList(android.content.res.ColorStateList.valueOf(done ? green : ink));
+      check.setButtonTintList(android.content.res.ColorStateList.valueOf(done ? green : gray));
       check.setContentDescription(a.title + " 完成");
       check.setOnClickListener(v -> mark(a, check.isChecked()));
       c.addView(check, dp(44), dp(48));
@@ -2036,7 +2020,7 @@ public class Main extends Activity {
               true);
       GradientDrawable pill = bg(soft, 8);
       pill.setStroke(
-          dp(2), new int[] {green, 0xff5395ed, 0xffed9948, 0xffaa78ed, 0xffef7474}[a.num("color")]);
+          dp(1), new int[] {green, 0xff5395ed, 0xffed9948, 0xffaa78ed, 0xffef7474}[a.num("color")]);
       tag.setBackground(pill);
       pad(tag, 6, 3);
       content.addView(tag, -2, -2);
@@ -2057,13 +2041,14 @@ public class Main extends Activity {
             dark ? 14 : 13,
             late ? red : green,
             true));
-    if (!a.bell.isEmpty())
-      content.addView(
-          txt(
-              "闹钟  " + a.bell + (done ? "  ·  已完成" : ""),
-              14,
-              done ? gray : dark ? 0xffffdf95 : green,
-              true));
+    if (!a.bell.isEmpty() && !done) {
+      int tint = dark ? 0xffffdf95 : gray;
+      TextView clock = txt(a.bell + " 响铃", 13, tint, false);
+      clock.setCompoundDrawables(dashboard.icon("clock", tint, 14), null, null, null);
+      clock.setCompoundDrawablePadding(dp(5));
+      gap(content, 3);
+      content.addView(clock);
+    }
     if (!manage && p.getBoolean(a.key() + "quota", false))
       content.addView(txt("本周期目标已达成", 13, gray, false));
     if (manage) content.addView(txt(a.start + (a.type == 0 ? "" : " 起"), 13, gray, false));
@@ -2084,15 +2069,24 @@ public class Main extends Activity {
     }
     flex(c, content);
     gap(c, 5);
-    c.addView(
+    TextView detailAction =
         btn(
             manage ? "编辑" : "备注",
             green,
-            soft,
+            0,
             v -> {
               if (manage) edit(a);
               else note(a);
-            }));
+            });
+    detailAction.setTextSize(13);
+    pad(detailAction, 8, 4);
+    detailAction.setMinWidth(dp(48));
+    if (!manage) {
+      detailAction.setCompoundDrawables(null, dashboard.icon("note", green, 18), null, null);
+      detailAction.setCompoundDrawablePadding(dp(3));
+    }
+    detailAction.setContentDescription(a.title + (manage ? " 编辑" : " 备注"));
+    c.addView(detailAction);
     if (selected.contains(a.id)) c.setBackground(bg(mint, 18));
     c.setOnClickListener(
         v -> {
@@ -2710,6 +2704,8 @@ public class Main extends Activity {
                   .putString(id + "h", a.time)
                   .putString(id + "bell", a.bell)
                   .remove(id + "at")
+                  .remove(id + "snooze")
+                  .remove(id + "snoozeKey")
                   .putInt(id + "r", a.type)
                   .putLong(id + "d", masks[a.type])
                   .putLong(id + "last", System.currentTimeMillis() - 1)

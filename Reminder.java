@@ -22,7 +22,21 @@ public class Reminder extends BroadcastReceiver {
   }
 
   static void clear(Context c, String id) {
-    c.getSystemService(NotificationManager.class).cancel(id, 1);
+    NotificationManager manager = c.getSystemService(NotificationManager.class);
+    manager.cancel(id, 1);
+    for (android.service.notification.StatusBarNotification item :
+        manager.getActiveNotifications()) {
+      String tag = item.getTag();
+      if (tag != null && tag.startsWith(id + "@")) manager.cancel(tag, 1);
+    }
+  }
+
+  static void clearOne(Context c, String key) {
+    NotificationManager manager = c.getSystemService(NotificationManager.class);
+    manager.cancel(key, 1);
+    String id = key.split("@")[0];
+    if (key.equals(id + "@" + c.getSharedPreferences("plans", 0).getString(id + "shown", "")))
+      manager.cancel(id, 1);
   }
 
   static PendingIntent action(Context c, String key, String action) {
@@ -38,11 +52,19 @@ public class Reminder extends BroadcastReceiver {
     String key = i.getStringExtra("key");
     SharedPreferences p = c.getSharedPreferences("plans", 0);
     if (key != null) {
-      String id = key.split("@")[0];
+      String[] parts = key.split("@");
+      Entry task = new Entry(p, parts[0], LocalDate.now());
+      LocalDate day = LocalDate.parse(parts[1]);
+      if (!p.getStringSet("ids", Collections.emptySet()).contains(task.id)
+          || !task.occurs(day)
+          || task.done(day)) {
+        clearOne(c, key);
+        return;
+      }
       if ("done".equals(i.getAction())) Entry.mark(c, key, true);
       if ("later".equals(i.getAction()))
         p.edit().putLong(key + "later", System.currentTimeMillis() + 300000).apply();
-      clear(c, id);
+      clearOne(c, key);
     }
     sync(c, i.getAction() == null || "dayleaf.RING".equals(i.getAction()));
   }
@@ -66,6 +88,7 @@ public class Reminder extends BroadcastReceiver {
             .setContentIntent(Bell.open(c, d.toString()))
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER);
+    String tag = actions ? Rule.key(id, d) : id;
     if (c.getSharedPreferences("private", 0).getBoolean("lock", false)) {
       b.setContentTitle("日叶清单").setContentText("打开应用查看提醒");
       actions = false;
@@ -81,7 +104,7 @@ public class Reminder extends BroadcastReceiver {
                   (android.graphics.drawable.Icon) null, "5 分钟后提醒", action(c, key, "later"))
               .build());
     }
-    c.getSystemService(NotificationManager.class).notify(id, 1, b.build());
+    c.getSystemService(NotificationManager.class).notify(tag, 1, b.build());
   }
 
   static void sync(Context c) {
@@ -108,48 +131,28 @@ public class Reminder extends BroadcastReceiver {
         count++;
         if (a.done(today)) done++;
       }
-      String shown = a.str("shown");
-      if (!shown.isEmpty() && (!a.occurs(LocalDate.parse(shown)) || a.done(LocalDate.parse(shown))))
-        clear(c, id);
       if (a.time.isEmpty()) continue;
       long last = Math.min(now, p.getLong(id + "last", now));
-      LocalDate missed = null;
-      String why = "";
-      for (int j = -1; j < 9; j++) {
-        LocalDate d = today.plusDays(j);
-        if (!a.occurs(d) || a.done(d)) continue;
-        long deadline = d.atTime(LocalTime.parse(a.time)).atZone(zone).toInstant().toEpochMilli();
-        String key = Rule.key(id, d);
-        List<Long> moments = new ArrayList<>();
-        for (String v : a.str("early").split(","))
-          if (v.matches("[0-9]{1,4}")) moments.add(deadline - Long.parseLong(v) * 60000);
-        moments.add(deadline);
-        long later = p.getLong(key + "later", 0);
-        if (later > 0) moments.add(later);
-        int interval = new int[] {0, 5, 15, 30, 60}[a.num("repeat")] * 60000;
-        if (j == 0 && interval > 0 && now >= deadline) {
-          long t = deadline + (now - deadline) / interval * interval;
-          moments.add(t);
-          moments.add(t + interval);
-        }
-        for (long t : moments) {
-          if (t > now) next = Math.min(next, t);
-          else if (t > last
-              && now - t < 86400000L
-              && later <= now
-              && (missed == null || t >= deadline)) {
-            missed = d;
-            why = (now < deadline ? "即将截止" : "已到截止时间") + " · " + d + " " + a.time;
-          }
-        }
-      }
+      Planner.Alerts alerts = new Planner.Alerts(a, zone, now, last);
+      next = Math.min(next, alerts.next);
       if (allowed) {
-        if (missed != null && !silent) {
-          notify(c, id, missed, a.title + " 尚未完成", why, true);
-          changes.putString(id + "shown", missed.toString());
-        }
+        if (!silent)
+          for (Map.Entry<LocalDate, String> alert : alerts.due.entrySet()) {
+            notify(c, id, alert.getKey(), a.title + " 尚未完成", alert.getValue(), true);
+          }
         changes.putLong(id + "last", now);
       }
+    }
+    Map<String, Entry> index = new HashMap<>();
+    for (Entry a : all) index.put(a.id, a);
+    for (android.service.notification.StatusBarNotification note : n.getActiveNotifications()) {
+      String tag = note.getTag();
+      if (tag == null || note.getId() != 1) continue;
+      String[] parts = tag.split("@");
+      Entry a = index.get(parts[0]);
+      if (parts.length == 1 && (a == null || a.str("shown").isEmpty())) continue;
+      LocalDate d = LocalDate.parse(parts.length == 1 ? a.str("shown") : parts[1]);
+      if (a == null || !a.occurs(d) || a.done(d) || a.time.isEmpty()) n.cancel(tag, 1);
     }
     for (String which : new String[] {"morning", "evening"}) {
       String h = p.getString(which, "");
